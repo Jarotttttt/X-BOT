@@ -1,42 +1,38 @@
 export class LRUCache {
-  constructor(max = 1000) {
-    this.max = max;
-    this.cache = new Map();
+  constructor(limit = 5000) {
+    this.limit = limit;
+    this.map = new Map();
   }
 
   get(key) {
-    if (!this.cache.has(key)) return undefined;
-    const value = this.cache.get(key);
-    this.cache.delete(key);
-    this.cache.set(key, value);
-    return value;
+    const val = this.map.get(key);
+    if (val === undefined) return undefined;
+    this.map.delete(key);
+    this.map.set(key, val);
+    return val;
   }
 
-  set(key, value) {
-    if (this.cache.has(key)) {
-      this.cache.delete(key);
-    } else if (this.cache.size >= this.max) {
-      const oldestKey = this.cache.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.cache.delete(oldestKey);
-      }
+  set(key, val) {
+    if (this.map.has(key)) this.map.delete(key);
+    this.map.set(key, val);
+    if (this.map.size > this.limit) {
+      this.map.delete(this.map.keys().next().value);
     }
-    this.cache.set(key, value);
   }
 
   has(key) {
-    return this.cache.has(key);
+    return this.map.has(key);
   }
 
   delete(key) {
-    return this.cache.delete(key);
+    return this.map.delete(key);
   }
 
   clear() {
-    this.cache.clear();
+    this.map.clear();
   }
 
   get size() {
-    return this.cache.size;
+    return this.map.size;
   }
 }

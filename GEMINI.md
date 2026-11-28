@@ -1,4 +1,4 @@
-﻿# X-BOT â€” Knowledge Base & Agent Memory
+# X-BOT â€” Knowledge Base & Agent Memory
 
 X-BOT is a high-performance WhatsApp moderation and VOIP automation bot built with Node.js 22+, `zapo-js`, `@zapo-js/voip`, and SQLite.
 
@@ -76,6 +76,7 @@ X-BOT is a high-performance WhatsApp moderation and VOIP automation bot built wi
 - `muted`: Stores JIDs of participants muted via reaction (`jid TEXT PRIMARY KEY`).
 - `fake_text`: Single-row table (`id = 1`) storing the custom fake edit template text.
 - `annotation_sticker`: Single-row table (`id = 1`) storing raw serialized sticker message for annotation spam.
+- `own_statuses`: Stores message IDs of WhatsApp statuses uploaded by or synced to the bot account (`id TEXT PRIMARY KEY, timestamp INTEGER NOT NULL`).
 
 ## Moderation Reaction Triggers
 Triggered exclusively by reactions from the bot account (`isSelf(key, sock)`):
@@ -95,6 +96,8 @@ Router: `src/handlers/command-handler.js`. Tambah command baru: buat file di `sr
 - `!setpp` : **Set Profile Picture** â€” [`commands/set-pp.js`] Ganti foto profil bot. Sumber gambar: reply gambar / kirim gambar dengan caption / URL. Compress ke JPEG 720Ã—720 via `sharp` sebelum upload.
 - `!menu` / `!help` : **Menu Bantuan** — [`commands/menu.js`] Menampilkan menu ringkas status bot dan daftar perintah/reaksi.
 - `!rvo` : **Reveal View-Once** — [`commands/rvo.js`] Mengunduh dan mengirim ulang media sekali-lihat (view-once) menjadi media biasa (gambar, video, audio/PTT, PTV, dokumen, stiker).
+- `!sw` : **Status WhatsApp** — [`commands/sw.js`] Upload status WhatsApp (teks / media). Sub-commands: `!sw hapus` (hapus status terakhir), `!sw clear` / `!clearsw` (hapus semua status aktif).
+- `!swspam` : **Spam Status WhatsApp** — [`commands/sw-spam.js`] Upload status WhatsApp berturut-turut tanpa batas maksimal (bisa dihentikan dengan `!swspam stop`).
 
 **API zapo-js penting untuk commands:**
 - `sock.message.send(jid, { type: 'text', text })` â€” kirim pesan teks

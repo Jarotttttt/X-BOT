@@ -1,8 +1,8 @@
-import { delay } from "zapo-js";
+import { delay, toUserJid } from "zapo-js";
 
 const activeDeletes = new Set();
 
-async function silentDelete(sock, key) {
+export async function silentDelete(sock, key) {
   const { jid, id: stanzaId } = key ?? {};
   if (!sock || !jid || !stanzaId) return;
 
@@ -23,22 +23,19 @@ async function silentDelete(sock, key) {
           },
         },
       },
-      {
-        additionalAttributes: { type: "text" },
-      },
+      { additionalAttributes: { type: "text" } },
     );
     const tempId = temp?.id;
-    if (!tempId) return;
+    if (!tempId) {
+      console.warn("[dmsg] temp groupStatusMessageV2 returned no id");
+      return;
+    }
 
     const edit = await sock.message.send(
       jid,
       {
         protocolMessage: {
-          key: {
-            jid,
-            fromMe: true,
-            id: tempId,
-          },
+          key: { jid, fromMe: true, id: tempId },
           type: 14,
           editedMessage: {
             extendedTextMessage: {
@@ -48,30 +45,54 @@ async function silentDelete(sock, key) {
           },
         },
       },
-      {
-        id: stanzaId,
-      },
+      { id: stanzaId },
     );
     const tempId2 = edit?.id;
-    if (!tempId2) return;
+    if (!tempId2) {
+      console.warn("[dmsg] edit returned no id");
+      return;
+    }
 
-    await delay(100);
+    await delay(500);
 
-    await Promise.allSettled([
+    const creds = sock.getCredentials?.();
+    const meParticipant = creds?.meLid
+      ? toUserJid(creds.meLid)
+      : creds?.meJid
+        ? toUserJid(creds.meJid)
+        : undefined;
+
+    const results = await Promise.allSettled([
       sock.message.send(jid, {
         type: "revoke",
-        target: { remoteJid: jid, id: tempId, fromMe: true },
+        target: {
+          remoteJid: jid,
+          id: tempId,
+          fromMe: true,
+          ...(meParticipant ? { participant: meParticipant } : {}),
+        },
       }),
       sock.message.send(jid, {
         type: "revoke",
-        target: { remoteJid: jid, id: tempId2, fromMe: true },
+        target: {
+          remoteJid: jid,
+          id: tempId2,
+          fromMe: true,
+          ...(meParticipant ? { participant: meParticipant } : {}),
+        },
       }),
     ]);
+
+    for (const [idx, res] of results.entries()) {
+      if (res.status === "rejected") {
+        console.error(`[dmsg] revoke #${idx + 1} failed:`, res.reason?.message || res.reason);
+      } else {
+        console.log(`[dmsg] revoke #${idx + 1} ok:`, res.value?.id || "sent");
+      }
+    }
   } catch (e) {
     console.error("[dmsg]", e?.message || e);
   } finally {
     activeDeletes.delete(operationKey);
   }
 }
-
-export { silentDelete };

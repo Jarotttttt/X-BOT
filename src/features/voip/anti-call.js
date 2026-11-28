@@ -3,7 +3,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { CallState, WA_VIDEO_STATE } from "@zapo-js/voip";
 import { playCallMedia, stopCallMedia, prepareMediaAssets } from "./call-media-stream.js";
 import { shouldLoadIncomingCallAudio } from "./media-policy.js";
-import { formatContact, saveOrUpdateContact } from "../../storage/contacts.js";
 
 const audioFile = path.resolve(import.meta.dirname, "../../../assets/anticall.mp3");
 const videoFile = path.resolve(import.meta.dirname, "../../../assets/anticall_video.mp4");
@@ -41,20 +40,20 @@ async function playVideo(voip, callId) {
   }
 }
 
-export function bindVoipEvents(sock) {
+export function bindVoipEvents(sock, { contactRepo } = {}) {
   void prepareMediaAssets(videoFile);
 
   sock.on("voip_call_incoming", async (call) => {
     try {
       if (call.peerJid && call.peerJidAlt) {
         const isLid = call.peerJid.endsWith("@lid");
-        saveOrUpdateContact({
+        contactRepo?.saveOrUpdate({
           lidJid: isLid ? call.peerJid : call.peerJidAlt,
           pnJid: isLid ? call.peerJidAlt : call.peerJid,
         });
       }
 
-      const callerLabel = formatContact(call.peerJid);
+      const callerLabel = contactRepo ? contactRepo.formatContact(call.peerJid) : call.peerJid;
       console.log(
         "[anticall] panggilan masuk:",
         call.callId,

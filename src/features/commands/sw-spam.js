@@ -1,10 +1,9 @@
 import { delay } from "zapo-js";
-import { getStatusRecipients } from "../status/recipients.js";
 
 let isSpamming = false;
 let stopRequested = false;
 
-export async function swSpamCommand(sock, jid, args) {
+export async function swSpamCommand(sock, jid, args, repos) {
   const reply = (text) => sock.message.send(jid, { type: "text", text });
 
   if (!sock?.status?.send) {
@@ -30,15 +29,11 @@ export async function swSpamCommand(sock, jid, args) {
     count = 100;
   }
 
-  if (count > 200) {
-    return reply("⚠️ Batas maksimal adalah 200 status dalam satu sesi demi keamanan akun WhatsApp.");
-  }
-
   const template = !Number.isNaN(Number.parseInt(args[0], 10))
     ? args.slice(1).join(" ").trim()
     : args.join(" ").trim();
 
-  const recipients = getStatusRecipients();
+  const recipients = repos.contacts.getStatusRecipients();
   if (!recipients || recipients.length === 0) {
     return reply("❌ Daftar kontak penerima status kosong.");
   }
@@ -72,7 +67,7 @@ export async function swSpamCommand(sock, jid, args) {
       }
 
       try {
-        await sock.status.send({
+        const res = await sock.status.send({
           content: {
             type: "text",
             text,
@@ -80,6 +75,9 @@ export async function swSpamCommand(sock, jid, args) {
           recipients,
           statusSetting: "contacts",
         });
+        if (res?.id) {
+          repos.statuses.insert(res.id, Math.floor(Date.now() / 1000));
+        }
         successCount++;
       } catch (err) {
         console.error(`[swspam] gagal kirim status ke-${i}:`, err?.message || err);

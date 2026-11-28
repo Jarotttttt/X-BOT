@@ -1,6 +1,3 @@
-import { stmt } from "../../storage/database.js";
-import { formatContact, getContactByJid } from "../../storage/contacts.js";
-
 function formatTime(unixSec) {
   if (!unixSec) return "-";
   const date = new Date(unixSec * 1000);
@@ -11,11 +8,11 @@ function formatTime(unixSec) {
   });
 }
 
-export async function listBungkamCommand(sock, jid) {
+export async function listBungkamCommand(sock, jid, repos) {
   const reply = (text) => sock.message.send(jid, { type: "text", text });
 
   try {
-    const rows = stmt.muted.getAll.all();
+    const rows = repos.moderation.listMuted();
 
     if (!rows || rows.length === 0) {
       return reply("📋 *DAFTAR BUNGKAM (MUTED)*\n\nTidak ada user yang sedang dibungkam.");
@@ -25,13 +22,13 @@ export async function listBungkamCommand(sock, jid) {
     const listEntries = [];
 
     for (const row of rows) {
-      const contact = getContactByJid(row.jid);
+      const contact = repos.contacts.resolve(row.jid);
       const identityKey = contact?.pn_jid || contact?.lid_jid || row.jid;
 
       if (seenIdentities.has(identityKey)) continue;
       seenIdentities.add(identityKey);
 
-      const label = formatContact(row.jid);
+      const label = repos.contacts.formatContact(row.jid);
       const timeStr = formatTime(row.updated_at);
       listEntries.push(`• *${label}*\n  └ Dibungkam: ${timeStr} WIB`);
     }

@@ -1,17 +1,37 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { clearTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
+import ffmpegStatic from "ffmpeg-static";
 import { CallState } from "@zapo-js/voip";
 import { toUserJid } from "../../shared/utils.js";
-import { getContactByJid } from "../../storage/contacts.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ASSETS_DIR = path.resolve(__dirname, "../../../assets");
 const CUSTOM_AUDIO_PATH = path.join(ASSETS_DIR, "prankcall_custom.mp3");
 const DEFAULT_AUDIO_PATH = path.join(ASSETS_DIR, "anticall.mp3");
 
-const CALL_MAX_TIMEOUT_MS = 35_000;
+const DEFAULT_CALL_TIMEOUT_MS = 60_000;
+
+function getAudioDurationMs(filePath) {
+  return new Promise((resolve) => {
+    const proc = spawn(ffmpegStatic || "ffmpeg", ["-i", filePath]);
+    let stderr = "";
+    proc.stderr.on("data", (d) => {
+      stderr += d.toString();
+    });
+    proc.on("error", () => resolve(null));
+    proc.on("close", () => {
+      const match = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
+      if (!match) return resolve(null);
+      const hours = Number(match[1]);
+      const mins = Number(match[2]);
+      const secs = Number(match[3]);
+      resolve(Math.ceil((hours * 3600 + mins * 60 + secs) * 1000));
+    });
+  });
+}
 
 export async function setPrankAudio(sock, jid, event) {
   const reply = (text) => sock.message.send(jid, { type: "text", text });
@@ -50,7 +70,7 @@ export async function setPrankAudio(sock, jid, event) {
   }
 }
 
-export async function prankCallCommand(sock, jid, event, args) {
+export async function prankCallCommand(sock, jid, event, args, repos) {
   const reply = (text) => sock.message.send(jid, { type: "text", text });
 
   if (!sock.voip) {
@@ -81,7 +101,7 @@ export async function prankCallCommand(sock, jid, event, args) {
     inputJid = `${cleanedNumber}@s.whatsapp.net`;
   }
 
-  const contact = getContactByJid(inputJid);
+  const contact = repos.contacts.resolve(inputJid);
   const phoneJid = contact?.pn_jid || (inputJid.endsWith("@s.whatsapp.net") ? inputJid : null);
 
   const dialedJid = phoneJid || inputJid;
@@ -97,6 +117,9 @@ export async function prankCallCommand(sock, jid, event, args) {
   } catch {
     activeAudioFile = DEFAULT_AUDIO_PATH;
   }
+
+  const audioDurationMs = await getAudioDurationMs(activeAudioFile);
+  const callMaxTimeoutMs = audioDurationMs ? audioDurationMs + 15_000 : DEFAULT_CALL_TIMEOUT_MS;
 
   await reply(
     `📞 *Memanggil Target Prank...*\nTarget: *${targetDisplay}*\nAudio: _${path.basename(activeAudioFile)}_\n\n_Menunggu target mengangkat telepon..._`,
@@ -189,7 +212,7 @@ export async function prankCallCommand(sock, jid, event, args) {
         void err;
       }
       cleanup();
-    }, CALL_MAX_TIMEOUT_MS);
+    }, callMaxTimeoutMs);
   } catch (err) {
     cleanup();
     console.error("[prankcall] Gagal memulai panggilan:", err?.message || err);

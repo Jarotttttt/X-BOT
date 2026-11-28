@@ -33,7 +33,7 @@
     "pino-pretty": "latest",
     "sharp": "^0.35.5",
     "ws": "latest",
-    "zapo-js": "^1.11.0"
+    "zapo-js": "^1.12.2"
   },
   "devDependencies": {
     "@eslint/js": "latest",

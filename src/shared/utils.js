@@ -1,10 +1,14 @@
-﻿import { toUserJid as normalizeJid } from "zapo-js";
+import { toUserJid as normalizeJid } from "zapo-js";
 
 export function toTimestamp(value) {
   if (value == null) return null;
   if (typeof value === "number") return value;
   if (typeof value.toNumber === "function") return value.toNumber();
-  if (typeof value === "object" && typeof value.low === "number" && typeof value.high === "number") {
+  if (
+    typeof value === "object" &&
+    typeof value.low === "number" &&
+    typeof value.high === "number"
+  ) {
     return (value.low >>> 0) + value.high * 4294967296;
   }
   return Number(value);
@@ -38,7 +42,7 @@ export function isSelf(key, sock) {
 }
 
 export function toUserJid(jid) {
-  if (jid == null || typeof jid !== 'string' || !jid.includes('@')) return null;
+  if (jid == null || typeof jid !== "string" || !jid.includes("@")) return null;
   return normalizeJid(jid);
 }
 
@@ -57,7 +61,9 @@ export function unwrapAll(message) {
       msg.botForwardedMessage?.message ??
       msg.deviceSentMessage?.message ??
       msg.groupMentionedMessage?.message ??
-      msg.botInvokeMessage?.message;
+      msg.botInvokeMessage?.message ??
+      msg.lottieStickerMessage?.message ??
+      msg.audioStickerMessage?.message;
 
     if (!inner) break;
     msg = inner;

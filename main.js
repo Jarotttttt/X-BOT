@@ -1,1 +1,2 @@
-import "./src/app.js";
+import { startApp } from "./src/app.js";
+void startApp();

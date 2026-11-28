@@ -3,7 +3,6 @@ import { setTimeout, clearTimeout } from "node:timers";
 import sharp from "sharp";
 import { toUserJid } from "zapo-js";
 import { unwrapAll } from "../../shared/utils.js";
-import cfg from "../../config.js";
 
 async function processThumbnail(buffer) {
   try {
@@ -33,10 +32,10 @@ async function fetchImageFromUrl(url) {
   }
 }
 
-async function getSelfProfilePicture(sock) {
+async function getSelfProfilePicture(sock, botNumber) {
   try {
     const creds = sock?.getCredentials?.();
-    const meUserJid = creds?.meJid ? toUserJid(creds.meJid) : `${cfg.botNumber}@s.whatsapp.net`;
+    const meUserJid = creds?.meJid ? toUserJid(creds.meJid) : `${botNumber}@s.whatsapp.net`;
     const pic = await sock.profile.getProfilePicture(meUserJid, "image");
     if (pic?.url) {
       const buffer = await fetchImageFromUrl(pic.url);
@@ -54,14 +53,15 @@ async function getSelfProfilePicture(sock) {
   return null;
 }
 
-function parseBussFlags(args) {
+function parseBussFlags(args, botNumber) {
+  const defaultUrl = botNumber ? `https://wa.me/${botNumber}` : "https://wa.me/";
   const raw = args ? args.join(" ").trim() : "";
   if (!raw) {
     return {
-      text: "Hello Business!",
+      text: "HI bussinies",
       title: "X-BOT Official",
       body: "Hi Business",
-      url: `https://wa.me/${cfg.botNumber}`,
+      url: defaultUrl,
       imgUrl: null,
     };
   }
@@ -72,19 +72,19 @@ function parseBussFlags(args) {
   if (matches.length === 0) {
     const parts = raw.split("|").map((p) => p.trim());
     return {
-      text: parts[0] || "Hello Business!",
+      text: parts[0] || "HI bussinies",
       title: parts[1] || "X-BOT Official",
       body: parts[2] || "Hi Business",
-      url: `https://wa.me/${cfg.botNumber}`,
+      url: defaultUrl,
       imgUrl: null,
     };
   }
 
   const result = {
-    text: "Hello Business!",
+    text: "HI bussinies",
     title: "X-BOT Official",
     body: "Hi Business",
-    url: `https://wa.me/${cfg.botNumber}`,
+    url: defaultUrl,
     imgUrl: null,
   };
 
@@ -109,11 +109,12 @@ function parseBussFlags(args) {
   return result;
 }
 
-export async function bussCommand(sock, jid, event, args) {
+export async function bussCommand(sock, jid, event, args, cfg) {
   const reply = (text) => sock.message.send(jid, { type: "text", text });
 
   try {
-    const parsed = parseBussFlags(args);
+    const botNumber = cfg?.botNumber ?? "";
+    const parsed = parseBussFlags(args, botNumber);
 
     let imageBuffer = null;
     let finalImageUrl = parsed.imgUrl;
@@ -151,7 +152,7 @@ export async function bussCommand(sock, jid, event, args) {
     }
 
     if (!imageBuffer) {
-      const selfPic = await getSelfProfilePicture(sock);
+      const selfPic = await getSelfProfilePicture(sock, botNumber);
       if (selfPic?.buffer) {
         imageBuffer = selfPic.buffer;
         finalImageUrl = selfPic.url;

@@ -4,61 +4,63 @@ import path from "node:path";
 import { createStore } from "zapo-js";
 import { createSqliteStore } from "@zapo-js/store-sqlite";
 
-config();
+/**
+ * Load and validate runtime configuration from environment variables.
+ * @returns {Readonly<{botNumber: string, sessionId: string, path: Readonly<{authState: string, database: string}>, store: object}>}
+ */
+export function loadConfig(env = process.env) {
+  config();
 
-const requiredEnv = Object.freeze(["BOT_NUMBER", "SESSION_ID"]);
+  const requiredEnv = ["BOT_NUMBER", "SESSION_ID"];
+  const missing = requiredEnv.filter((key) => !env[key]?.trim());
 
-const missing = requiredEnv.filter((key) => !process.env[key]?.trim());
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required environment variables: ${missing.join(", ")}`,
+    );
+  }
 
-if (missing.length > 0) {
-  throw new Error(
-    `Missing required environment variables: ${missing.join(", ")}`,
-  );
+  const botNumber = env.BOT_NUMBER.replace(/\D/g, "");
+  if (!botNumber) {
+    throw new Error("BOT_NUMBER must contain a valid WhatsApp number.");
+  }
+
+  const rootDir = path.resolve(import.meta.dirname, "..", "..");
+  const dataRoot = env.ICEL_DATA_DIR?.trim()
+    ? path.resolve(env.ICEL_DATA_DIR)
+    : path.join(rootDir, "data");
+
+  const pathConfig = Object.freeze({
+    authState: path.join(dataRoot, "auth.db"),
+    database: path.join(dataRoot, "database.db"),
+  });
+
+  const store = createStore({
+    backends: {
+      sqlite: createSqliteStore({
+        path: pathConfig.authState,
+        driver: "auto",
+      }),
+    },
+    providers: {
+      auth: "sqlite",
+      signal: "sqlite",
+      preKey: "sqlite",
+      session: "sqlite",
+      identity: "sqlite",
+      senderKey: "sqlite",
+      appState: "sqlite",
+      privacyToken: "sqlite",
+      messages: "none",
+      threads: "none",
+      contacts: "none",
+    },
+  });
+
+  return Object.freeze({
+    botNumber,
+    sessionId: env.SESSION_ID.trim(),
+    path: pathConfig,
+    store,
+  });
 }
-
-const normalizeNumber = (value) => value.replace(/\D/g, "");
-
-const botNumber = normalizeNumber(process.env.BOT_NUMBER);
-
-if (!botNumber) {
-  throw new Error("BOT_NUMBER must contain a valid WhatsApp number.");
-}
-
-const res = (...paths) => path.resolve(import.meta.dirname, "..", ...paths);
-const dataRoot = process.env.ICEL_DATA_DIR?.trim()
-  ? path.resolve(process.env.ICEL_DATA_DIR)
-  : res("data");
-
-const pathConfig = Object.freeze({
-  authState: path.join(dataRoot, "auth.db"),
-  database: path.join(dataRoot, "database.db"),
-});
-
-const store = createStore({
-  backends: {
-    sqlite: createSqliteStore({
-      path: pathConfig.authState,
-      driver: "auto",
-    }),
-  },
-  providers: {
-    auth: "sqlite",
-    signal: "sqlite",
-    preKey: "sqlite",
-    session: "sqlite",
-    identity: "sqlite",
-    senderKey: "sqlite",
-    appState: "sqlite",
-    privacyToken: "sqlite",
-    messages: "none",
-    threads: "none",
-    contacts: "none",
-  },
-});
-
-export default Object.freeze({
-  botNumber,
-  sessionId: process.env.SESSION_ID.trim(),
-  path: pathConfig,
-  store,
-});

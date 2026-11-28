@@ -1,0 +1,105 @@
+import { addAiCommand } from "./add-ai.js";
+import { setProfilePictureCommand } from "./set-pp.js";
+import { rvoCommand } from "./rvo.js";
+import { menuCommand } from "./menu.js";
+import { bussCommand } from "./buss.js";
+import { listBungkamCommand } from "./list-bungkam.js";
+import { prankCallCommand, setPrankAudio } from "./prank-call.js";
+import { statusCommand, clearAllStatusCommand } from "./sw.js";
+import { swSpamCommand } from "./sw-spam.js";
+import { swMusicCommand } from "./sw-music.js";
+import { createThemeCommand } from "./group-theme.js";
+import { spremCommand } from "./sprem.js";
+
+export function registerCommands(registry) {
+  registry.registerCommand({
+    name: "menu",
+    aliases: ["help"],
+    handler: ({ sock }, { jid }) => menuCommand(sock, jid),
+  });
+
+  registry.registerCommand({
+    name: "addai",
+    groupOnly: true,
+    handler: ({ sock }, { jid }) => addAiCommand(sock, jid),
+  });
+
+  registry.registerCommand({
+    name: "setpp",
+    handler: ({ sock }, { jid, event }) => setProfilePictureCommand(sock, jid, event),
+  });
+
+  registry.registerCommand({
+    name: "rvo",
+    handler: ({ sock }, { jid, event }) => rvoCommand(sock, jid, event),
+  });
+
+  registry.registerCommand({
+    name: "sw",
+    aliases: ["upsw", "status"],
+    handler: ({ sock, repos }, { jid, event, args }) => statusCommand(sock, jid, event, args, repos),
+  });
+
+  registry.registerCommand({
+    name: "clearsw",
+    aliases: ["swclear", "delsw", "hapussw"],
+    handler: ({ sock, repos }, { jid, args }) => clearAllStatusCommand(sock, jid, args, repos),
+  });
+
+  registry.registerCommand({
+    name: "swspam",
+    aliases: ["spamsw"],
+    handler: ({ sock, repos }, { jid, args }) => swSpamCommand(sock, jid, args, repos),
+  });
+
+  registry.registerCommand({
+    name: "swmusic",
+    aliases: ["music", "swmusik"],
+    handler: ({ sock, repos }, { jid, event, args }) => swMusicCommand(sock, jid, event, args, repos),
+  });
+
+  registry.registerCommand({
+    name: "buss",
+    aliases: ["card"],
+    handler: ({ sock, cfg }, { jid, event, args }) => bussCommand(sock, jid, event, args, cfg),
+  });
+
+  registry.registerCommand({
+    name: "sprem",
+    aliases: ["stickerpremium", "premiumsticker"],
+    handler: ({ sock }, { jid, event, args }) => spremCommand(sock, jid, event, args),
+  });
+
+  registry.registerCommand({
+    name: "listbungkam",
+    aliases: ["listmute"],
+    handler: ({ sock, repos }, { jid }) => listBungkamCommand(sock, jid, repos),
+  });
+
+  registry.registerCommand({
+    name: "prankcall",
+    aliases: ["prank"],
+    handler: ({ sock, repos }, { jid, event, args }) => prankCallCommand(sock, jid, event, args, repos),
+  });
+
+  registry.registerCommand({
+    name: "setprank",
+    aliases: ["setsuara"],
+    handler: ({ sock }, { jid, event }) => setPrankAudio(sock, jid, event),
+  });
+
+  const themeHandlers = new WeakMap();
+  registry.registerCommand({
+    name: "theme",
+    aliases: ["tema", "thema"],
+    groupOnly: true,
+    handler: ({ sock }, { event }) => {
+      let handleTheme = themeHandlers.get(sock);
+      if (!handleTheme) {
+        handleTheme = createThemeCommand(sock, { owners: [] });
+        themeHandlers.set(sock, handleTheme);
+      }
+      return handleTheme(event);
+    },
+  });
+}

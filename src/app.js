@@ -6,13 +6,24 @@ import { createPinoLogger, WaClient } from "zapo-js";
 import { voipPlugin } from "@zapo-js/voip";
 import { WebSocket } from "ws";
 
-import cfg from "./config.js";
-
-import { messageStore } from "./storage/message-store.js";
-import { handleMessage, handleAddon } from "./handlers/message-handler.js";
-import { handleCommand } from "./handlers/command-handler.js";
+import { loadConfig } from "./config.js";
+import { createPluginRegistry } from "./core/plugin-registry.js";
+import { createDatabase } from "./storage/database.js";
+import { createMessageRepo } from "./storage/repositories/message-repo.js";
+import { createContactRepo } from "./storage/repositories/contact-repo.js";
+import { createModerationRepo } from "./storage/repositories/moderation-repo.js";
+import { createStatusRepo } from "./storage/repositories/status-repo.js";
+import { createMessageRouter } from "./handlers/message-router.js";
+import { registerCommands } from "./features/commands/index.js";
+import { registerDeleteReaction } from "./features/reactions/delete.js";
+import { registerMuteReaction } from "./features/reactions/mute.js";
+import { registerFakeTextReactions } from "./features/reactions/fake-text.js";
+import { registerNotifyReaction } from "./features/reactions/notify.js";
+import { registerStickerReactions } from "./features/reactions/sticker.js";
+import { registerSpremReaction } from "./features/reactions/sprem.js";
 import { bindVoipEvents } from "./features/voip/anti-call.js";
-import { extractIdentityPair, saveOrUpdateContact } from "./storage/contacts.js";
+import { createGroupThemePlugin } from "./features/commands/group-theme.js";
+import { isSelf, toTimestamp } from "./shared/utils.js";
 
 process.on("uncaughtException", (err) => {
   console.error("[uncaught-exception]", err?.stack || err?.message || err);
@@ -22,69 +33,74 @@ process.on("unhandledRejection", (reason) => {
   console.error("[unhandled-rejection]", reason);
 });
 
-const logger = await createPinoLogger({ level: "error" });
-
 globalThis.WebSocket = WebSocket;
 
-await fs.mkdir(path.dirname(cfg.path.authState), {
-  recursive: true,
-});
+export async function startApp() {
+  const cfg = loadConfig();
+  const logger = await createPinoLogger({ level: "error" });
 
-function bindEvents(sock) {
-  sock.on("message", (event) => {
-    if (event?.key) {
-      const { lidJid, pnJid } = extractIdentityPair(event.key);
-      if (lidJid && pnJid) {
-        saveOrUpdateContact({ lidJid, pnJid, pushName: event.pushName });
-      }
-    }
-    if (event?.key?.id && !event.message?.reactionMessage) {
-      messageStore.insert(event);
-    }
-    void handleMessage(event, sock);
-    void handleCommand(event, sock);
-  });
-  sock.on("message_addon", (event) => {
-    if (event?.key) {
-      const { lidJid, pnJid } = extractIdentityPair(event.key);
-      if (lidJid && pnJid) {
-        saveOrUpdateContact({ lidJid, pnJid, pushName: event.pushName });
-      }
-    }
-    void handleAddon(event, sock);
-  });
-  bindVoipEvents(sock);
-}
+  await fs.mkdir(path.dirname(cfg.path.authState), { recursive: true });
 
-let pairingRequested = false;
+  const db = createDatabase(cfg.path.database);
+  const repos = {
+    messages: createMessageRepo(db),
+    contacts: createContactRepo(db),
+    moderation: createModerationRepo(db),
+    statuses: createStatusRepo(db),
+  };
 
-function bindAuthEvents(sock) {
+  const registry = createPluginRegistry();
+  registerCommands(registry);
+  registerDeleteReaction(registry);
+  registerMuteReaction(registry);
+  registerFakeTextReactions(registry);
+  registerNotifyReaction(registry);
+  registerStickerReactions(registry);
+  registerSpremReaction(registry);
+
+  const router = createMessageRouter({ registry, repos, cfg });
+
+  const sock = new WaClient(
+    {
+      sessionId: cfg.sessionId,
+      store: cfg.store,
+      markOnlineOnConnect: true,
+      history: {
+        enabled: true,
+        requireFullSync: false,
+      },
+      addons: {
+        autoDecrypt: true,
+        persistAllSecrets: true,
+      },
+      plugins: [voipPlugin({ maxConcurrentCalls: 1 }), createGroupThemePlugin()],
+    },
+    logger,
+  );
+
+  let pairingRequested = false;
+  let reconnectTimer = null;
+  let reconnectAttempt = 0;
+
+  async function requestPairingCode() {
+    try {
+      const code = await sock.auth.requestPairingCode(cfg.botNumber);
+      console.log(`pairing code: ${code.match(/.{1,4}/g).join("-")}`);
+    } catch (err) {
+      pairingRequested = false;
+      console.error("[bot] pairing failed:", err);
+    }
+  }
+
   sock.on("auth_qr", () => {
     if (pairingRequested) return;
-
     pairingRequested = true;
-    void requestPairingCode(sock);
+    void requestPairingCode();
   });
 
   sock.on("auth_paired", ({ credentials }) => {
     console.log("paired as", credentials.meJid);
   });
-}
-
-async function requestPairingCode(sock) {
-  try {
-    const code = await sock.auth.requestPairingCode(cfg.botNumber);
-
-    console.log(`pairing code: ${code.match(/.{1,4}/g).join("-")}`);
-  } catch (err) {
-    pairingRequested = false;
-    console.error("[bot] pairing failed:", err);
-  }
-}
-
-function bindConnectionEvents(sock) {
-  let reconnectTimer = null;
-  let reconnectAttempt = 0;
 
   sock.on("debug_client_error", ({ error }) => {
     console.error("[wa-internal-error]", error?.stack || error?.message || error);
@@ -102,66 +118,71 @@ function bindConnectionEvents(sock) {
     if (event.isLogout) {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       reconnectTimer = null;
-      void fs.rm(cfg.path.authState, {
-        recursive: true,
-        force: true,
-      });
-
-      console.log("logged out");
+      void fs.rm(cfg.path.authState, { recursive: true, force: true });
       return;
     }
 
-    if (reconnectTimer) return;
-    const delayMs = Math.min(3000 * 2 ** reconnectAttempt, 60_000);
-    reconnectAttempt += 1;
-    console.log(`reconnecting in ${Math.ceil(delayMs / 1000)}s...`);
-
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = null;
-      void sock.connect().catch((err) => {
-        console.error("[bot] reconnect failed:", err);
-      });
-    }, delayMs);
+    if (event.status === "close" && !reconnectTimer) {
+      const delayMs = Math.min(30_000, 1000 * 2 ** reconnectAttempt);
+      reconnectAttempt += 1;
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        void sock.connect();
+      }, delayMs);
+    }
   });
-}
 
-async function start() {
-  const sock = new WaClient(
-    {
-      store: cfg.store,
-      sessionId: cfg.sessionId,
-      markOnlineOnConnect: true,
-      history: {
-        enabled: true,
-        requireFullSync: false,
-      },
-      addons: {
-        autoDecrypt: true,
-        persistAllSecrets: true,
-      },
-      plugins: [voipPlugin({ maxConcurrentCalls: 1 })],
-    },
-    logger,
-  );
+  sock.on("message", (event) => {
+    if (event?.key) {
+      const { lidJid, pnJid } = repos.contacts.extractIdentityPair(event.key);
+      if (lidJid && pnJid) {
+        repos.contacts.saveOrUpdate({ lidJid, pnJid, pushName: event.pushName });
+      }
+    }
 
-  bindAuthEvents(sock);
-  bindConnectionEvents(sock);
-  bindEvents(sock);
+    if (event?.key?.id && !event.message?.reactionMessage) {
+      repos.messages.insert(event);
+      if (
+        event.key.remoteJid === "status@broadcast" &&
+        (event.key.fromMe || isSelf(event.key, sock))
+      ) {
+        repos.statuses.insert(
+          event.key.id,
+          toTimestamp(event.messageTimestamp) || Math.floor(Date.now() / 1000),
+        );
+      }
+    }
+
+    void router.handleMessage(event, sock);
+  });
+
+  sock.on("message_addon", (event) => {
+    if (event?.key) {
+      const { lidJid, pnJid } = repos.contacts.extractIdentityPair(event.key);
+      if (lidJid && pnJid) {
+        repos.contacts.saveOrUpdate({ lidJid, pnJid, pushName: event.pushName });
+      }
+    }
+    void router.handleAddon(event, sock);
+  });
+
+  bindVoipEvents(sock, { contactRepo: repos.contacts });
 
   let shuttingDown = false;
-
   const shutdown = async (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
-
     console.log(`shutting down (${signal})...`);
-
     try {
       await cfg.store.destroy();
     } catch (err) {
       console.error("[bot] store cleanup failed:", err);
     }
-
+    try {
+      db.close();
+    } catch (err) {
+      console.error("[bot] db close failed:", err);
+    }
     process.exit(0);
   };
 
@@ -169,6 +190,9 @@ async function start() {
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
   await sock.connect();
+  return { sock, db, repos, registry };
 }
 
-await start();
+if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, "/")}`) {
+  void startApp();
+}

@@ -1,14 +1,14 @@
 import { delay } from "zapo-js";
 
 export async function notifyReaction(sock, jid, reaction) {
-  const targetId = reaction.key?.id;
+  const targetId = reaction?.key?.id;
   if (!targetId) return true;
 
   const sendto = reaction.key.remoteJid ?? jid;
-  const much = 5;
-  const sabar = 500;
+  const count = 5;
+  const intervalMs = 500;
 
-  for (let i = 0; i < much; i++) {
+  for (let i = 0; i < count; i++) {
     await sock.message.send(
       sendto,
       {
@@ -36,7 +36,14 @@ export async function notifyReaction(sock, jid, reaction) {
         },
       },
     );
-    if (i < much - 1) await delay(sabar);
+    if (i < count - 1) await delay(intervalMs);
   }
   return true;
+}
+
+export function registerNotifyReaction(registry) {
+  registry.registerReaction({
+    emojis: ["💚"],
+    handler: ({ sock }, { jid, reaction }) => notifyReaction(sock, jid, reaction),
+  });
 }
