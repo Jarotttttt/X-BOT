@@ -29,13 +29,21 @@ export const COMMAND_HELP = {
     "Gambar di-resize dan dikompres ke JPEG 720×720, quality 80. " +
     "Gambar dari URL dibatasi maks. 10 MiB dan harus bertipe gambar.",
 
-  rvo:
-    "👁️ *!rvo*\n\n" +
-    "Reveal view-once: mengunduh dan mengirim ulang media view-once " +
-    "menjadi media biasa.\n\n" +
+  sa:
+    "🔊 *!sa* (alias: `!stickeraudio`)\n\n" +
+    "Ubah video atau gambar menjadi sticker + audio mono.\n\n" +
     "Cara pakai:\n" +
-    "• Reply ke pesan view-once dengan `!rvo`\n\n" +
-    "Mendukung gambar, video, audio/PTT, video bulat (PTV), dokumen, dan stiker.",
+    "• Reply audio/video dengan `!sa --save` (atau `--sv`) untuk simpan audio (24 jam)\n" +
+    "• Reply video dengan `!sa [flags]` — otomatis ambil audio video (maks 25 detik)\n" +
+    "• Reply gambar/stiker dengan `!sa [flags]` — pakai audio tersimpan\n\n" +
+    "Flags (bisa digabung):\n" +
+    "• `--crop` (`-c`) — crop center ke kotak\n" +
+    "• `--prem` (`-p`) — tandai sticker premium\n" +
+    "• `--static` — frame pertama saja (tidak animasi)\n" +
+    "• `--mirror` — flip horizontal\n" +
+    "• `--fps N` — atur FPS WebP (default 24, 1–30)\n" +
+    "• `--dur N` — potong durasi detik (maks 25)\n" +
+    "• `--q N` — kualitas WebP (1–100)",
 
   sw:
     "📱 *!sw*\n\n" +

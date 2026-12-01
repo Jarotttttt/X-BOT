@@ -1,6 +1,5 @@
 import { addAiCommand } from "./add-ai.js";
 import { setProfilePictureCommand } from "./set-pp.js";
-import { rvoCommand } from "./rvo.js";
 import { menuCommand } from "./menu.js";
 import { bussCommand } from "./buss.js";
 import { listBungkamCommand } from "./list-bungkam.js";
@@ -10,6 +9,7 @@ import { swSpamCommand } from "./sw-spam.js";
 import { swMusicCommand } from "./sw-music.js";
 import { createThemeCommand } from "./group-theme.js";
 import { spremCommand } from "./sprem.js";
+import { stickerAudioCommand } from "./sticker-audio.js";
 import { COMMAND_HELP } from "./help.js";
 
 export function registerCommands(registry) {
@@ -31,12 +31,6 @@ export function registerCommands(registry) {
     name: "setpp",
     help: COMMAND_HELP.setpp,
     handler: ({ sock }, { jid, event, args }) => setProfilePictureCommand(sock, jid, event, args),
-  });
-
-  registry.registerCommand({
-    name: "rvo",
-    help: COMMAND_HELP.rvo,
-    handler: ({ sock }, { jid, event }) => rvoCommand(sock, jid, event),
   });
 
   registry.registerCommand({
@@ -79,6 +73,13 @@ export function registerCommands(registry) {
     aliases: ["stickerpremium", "premiumsticker"],
     help: COMMAND_HELP.sprem,
     handler: ({ sock }, { jid, event, args }) => spremCommand(sock, jid, event, args),
+  });
+
+  registry.registerCommand({
+    name: "sa",
+    aliases: ["stickeraudio"],
+    help: COMMAND_HELP.sa,
+    handler: ({ sock }, { jid, event, args }) => stickerAudioCommand(sock, jid, event, args),
   });
 
   registry.registerCommand({
