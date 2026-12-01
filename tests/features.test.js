@@ -23,6 +23,43 @@ test("menuCommand sends minimalist menu text including !tema", async () => {
   assert.ok(sent.payload.text.split("\n").length > 15);
 });
 
+test("menuCommand with a command name sends that command's help", async () => {
+  let sent = null;
+  const mockSock = {
+    message: {
+      send: async (jid, payload) => {
+        sent = { jid, payload };
+      },
+    },
+  };
+
+  await menuCommand(mockSock, "123@g.us", ["sw"]);
+  assert.equal(sent.jid, "123@g.us");
+  assert.match(sent.payload.text, /!sw/);
+  assert.match(sent.payload.text, /!sw <teks>/);
+
+  await menuCommand(mockSock, "123@g.us", ["spamsw"]);
+  assert.match(sent.payload.text, /!swspam/);
+
+  await menuCommand(mockSock, "123@g.us", ["nggakada"]);
+  assert.match(sent.payload.text, /tidak ditemukan/);
+});
+
+test("menuCommand mentions --help in the menu", async () => {
+  let sent = null;
+  const mockSock = {
+    message: {
+      send: async (jid, payload) => {
+        sent = { jid, payload };
+      },
+    },
+  };
+
+  await menuCommand(mockSock, "123@g.us");
+  assert.match(sent.payload.text, /--help/);
+  assert.match(sent.payload.text, /!sw --help/);
+});
+
 test("notifyReaction sends 5 sessionTransparencyMetadata reactions with empty text", async () => {
   const calls = [];
   const mockSock = {

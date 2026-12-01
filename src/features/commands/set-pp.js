@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { unwrapAll } from "../../shared/utils.js";
 
 async function compressImage(buffer) {
   const meta = await sharp(buffer).metadata();
@@ -9,18 +10,58 @@ async function compressImage(buffer) {
     .toBuffer();
 }
 
-export async function setProfilePictureCommand(sock, jid, event) {
+async function fetchImageFromUrl(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const contentType = res.headers.get("content-type") || "";
+    if (contentType && !contentType.startsWith("image/")) return null;
+    const arrayBuf = await res.arrayBuffer();
+    if (!arrayBuf || arrayBuf.byteLength === 0 || arrayBuf.byteLength > 10 * 1024 * 1024) return null;
+    return Buffer.from(arrayBuf);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const USAGE =
+  "❌ *Format salah!*\n" +
+  "Cara pakai `!setpp`:\n" +
+  "• Reply pesan gambar dengan `!setpp`\n" +
+  "• Kirim gambar dengan caption `!setpp`\n" +
+  "• `!setpp https://example.com/foto.jpg`";
+
+export async function setProfilePictureCommand(sock, jid, event, args = []) {
   const reply = (text) => sock.message.send(jid, { type: "text", text });
 
   try {
-    const quoted = event.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-    if (!quoted?.imageMessage) {
-      return reply("❌ *Format salah!*\nReply pesan gambar dengan perintah `!setpp` untuk mengganti foto profil bot.");
+    const urlArg = (args?.[0] || "").trim();
+    let buffer = null;
+
+    if (urlArg && /^https?:\/\//i.test(urlArg)) {
+      buffer = await fetchImageFromUrl(urlArg);
+      if (!buffer) {
+        return reply("❌ Gagal mengunduh gambar dari URL. Pastikan URL-nya valid dan mengarah ke file gambar.");
+      }
+    } else {
+      const current = unwrapAll(event.message);
+      if (current?.imageMessage) {
+        buffer = Buffer.from(await sock.message.downloadBytes(current));
+      } else {
+        const quoted = event.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+        const unwrappedQuoted = unwrapAll(quoted);
+        if (unwrappedQuoted?.imageMessage) {
+          buffer = Buffer.from(await sock.message.downloadBytes(unwrappedQuoted));
+        }
+      }
     }
 
-    const buffer = Buffer.from(await sock.message.downloadBytes(quoted));
     if (!buffer || buffer.length === 0) {
-      return reply("❌ Gagal mengunduh gambar. Pastikan gambar masih valid di WhatsApp.");
+      return reply(USAGE);
     }
 
     let compressed;
