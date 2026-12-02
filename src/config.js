@@ -33,6 +33,7 @@ export function loadConfig(env = process.env) {
   const pathConfig = Object.freeze({
     authState: path.join(dataRoot, "auth.db"),
     database: path.join(dataRoot, "database.db"),
+    rvoAuthDir: path.join(dataRoot, "rvo-baileys-auth"),
   });
 
   const store = createStore({

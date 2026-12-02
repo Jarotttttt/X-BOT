@@ -58,6 +58,15 @@ export const COMMAND_HELP = {
     "• `!akses del @user sa` / `!akses clear [@user]`\n\n" +
     "Hanya bisa dijalankan oleh akun bot.",
 
+  rvo:
+    "👁️ *!rvo*\n\n" +
+    "Reveal view-once: mengunduh dan mengirim ulang media view-once " +
+    "menjadi media biasa (dibantu pendamping Android).\n\n" +
+    "Cara pakai:\n" +
+    "• Reply ke pesan view-once dengan `!rvo` (alias: `!vv`, `!vo`, `!viewonce`)\n" +
+    "• `!rvo --dm` — kirim hasil reveal ke chat sendiri (DM)\n\n" +
+    "Mendukung gambar, video, audio/PTT, video bulat (PTV), dokumen, dan stiker.",
+
   sw:
     "📱 *!sw*\n\n" +
     "Upload status WhatsApp.\n\n" +

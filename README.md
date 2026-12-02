@@ -11,16 +11,16 @@
 
 ## Fitur Utama
 
-Semua perintah teks (`!`) dan reaksi moderasi hanya dipicu oleh pesan / reaksi dari **akun bot sendiri**. Routing-nya ada di `src/handlers/message-router.js` dan pendaftarannya di `src/core/plugin-registry.js` (dengan dedup reaksi 10 detik, maks. 500 reaksi terakhir).
+Semua perintah teks (`!`) dan reaksi moderasi secara default dipicu oleh **akun bot sendiri** (kecuali perintah yang diizinkan untuk user/chat tertentu lewat `!akses`). Routing-nya ada di `src/handlers/message-router.js` dan pendaftarannya di `src/core/plugin-registry.js` (dengan dedup reaksi 10 detik, maks. 500 reaksi terakhir).
 
 ### 1. Moderasi via Reaksi Emoji
 
 | Reaksi | Aksi & Perilaku |
 | :---: | :--- |
-| 👾 | **Silent Delete** — Menghapus pesan target secara senyap (khusus grup). Menggunakan pesan sementara `groupStatusMessageV2`, lalu edit pakai `ProtocolMessage` type 14 dan revoke pesan sementara itu. |
+| 👾 | **Silent Delete** — Menghapus pesan target secara senyap (khusus grup). Menggunakan pesan sementara `groupStatusMessageV2`, lalu edit pakai `ProtocolMessage` type 14 dan revoke pesan sementara itu beserta metadata `is_group_status`. |
 | 🤫 | **Toggle Mute / Bungkam** — Mengaktifkan/menonaktifkan mute pada pengirim pesan target (khusus grup, sadar identitas LID & No. Telepon). Pesan target dihapus senyap saat di-mute, dan pesan berikutnya dari user yang di-mute otomatis dihapus senyap oleh router. |
 | 👍 | **Save Fake Text** — Mengambil teks dari pesan target (dari message store) dan menyimpannya sebagai template fake edit ke database. |
-| ❤️ / ❤ | **Fake Edit** — Mengubah teks pesan target menjadi template yang tersimpan (atau fallback ke `HIDUP JOKOWI!`). Khusus grup. |
+| ❤️ / ❤ | **Fake Edit** — Mengubah teks pesan target menjadi template yang tersimpan (atau fallback ke `HIDUP JOKOWI!`) dan me-revoke status sementara. Khusus grup. |
 | 💚 | **Notify Reaction** — Mengirimkan 5 reaksi dengan metadata transparansi sesi WhatsApp (`sessionTransparencyMetadata`) dan jeda 500ms. |
 | ⭐ | **Save Custom Sticker** — Menyimpan stiker pesan target ke database sebagai payload stiker anotasi. |
 | 🗿 | **Sticker Annotation Spam** — Mengirimkan 20 stiker yang ditautkan ke pesan target via asosiasi pesan (`associationType: 11`) dengan jeda 200ms. |
@@ -35,13 +35,15 @@ Semua perintah mendukung bantuan: ketik `!<perintah> --help` (atau `-h`, atau `h
 | `!menu` / `!help` | Menampilkan menu ringkas bot. `!menu <perintah>` / `!help <perintah>` menampilkan bantuan perintah itu. |
 | `!addai` | **Tambah Meta AI ke Grup** — Menambahkan akun Meta AI (`867051314767696@bot`) ke grup aktif. Khusus grup. |
 | `!setpp` | **Ganti Foto Profil Bot** — Mendukung 3 metode: balas (*reply*) ke pesan gambar dengan `!setpp`, kirim gambar langsung dengan caption `!setpp`, atau `!setpp https://example.com/foto.jpg`. Gambar di-resize dan dikompres ke JPEG 720×720, quality 80 via `sharp`. Gambar dari URL dibatasi maks. 10 MiB dan harus bertipe gambar. |
-| `!rvo` | **Reveal View-Once** — Balas (*reply*) ke pesan view-once dengan `!rvo`. Mengunduh dan mengirim ulang medianya menjadi media biasa. Mendukung gambar, video, pesan suara (PTT/audio), video bulat (PTV), dokumen, dan stiker. |
+| `!rvo` | **Reveal View-Once** — Balas (*reply*) ke pesan view-once dengan `!rvo` (atau `!rvo --dm` untuk kirim ke chat sendiri). Alias: `!vv`, `!vo`, `!viewonce`. Didukung pendamping `@whiskeysockets/baileys` (`Browsers.android('13')`) yang menangkap media view-once masuk ke database. Mendukung gambar, video, audio/PTT, PTV, dokumen, dan stiker. |
+| `!sa` / `!stickeraudio` | **Sticker Audio** — Ubah video, gambar, atau stiker (statis/animasi) menjadi stiker + audio mono. Reply audio/video/stiker beraudio dengan `!sa --save` (`--sv`) untuk simpan audio (24 jam), lalu reply gambar/stiker dengan `!sa [flags]`. Flags: `--crop`, `--prem`, `--static`, `--mirror`, `--fps N`, `--dur N`, `--q N`. |
+| `!akses` / `!allow` | **Kontrol Akses Publik** *(owner only)* — Membuka izin perintah tertentu untuk orang lain. Di PM: `!akses add sa sprem`. Di Grup: `!akses add @user sa sprem` atau `!akses add 628xxx sa sprem`. Sub-perintah: `list`, `add`, `del`, `clear`. |
 | `!sw <teks>` | **Upload Status WhatsApp** — Upload status teks, atau reply gambar / video / audio dengan `!sw [caption]`. Gambar dioptimasi maks. 1280px ke JPEG quality 80, audio dikonversi ke Opus Ogg 48kHz mono 64k. Penerima: semua kontak LID yang tersimpan di database. |
 | `!sw hapus` | Hapus status terakhir yang diunggah lewat bot di sesi ini. |
 | `!sw clear` / `!sw hapus semua` | Hapus semua status aktif dalam 24 jam terakhir. Bisa dibatalkan dengan `!sw clear stop`. |
 | `!clearsw` | Alias untuk hapus semua status. Alias lain: `!swclear`, `!delsw`, `!hapussw`. |
 | `!swspam [jumlah] [teks]` | **Spam Status** — Upload status teks berurutan, default 100 kalau jumlah tidak diisi. Template mendukung `{n}` untuk nomor urut. Jeda 600ms. Berhenti dengan `!swspam stop`. |
-| `!swmusic [judul \| artis]` | **Status Musik** — Membuat status video musik 720×1280 dari audio yang di-reply (atau `assets/anticall.mp3` kalau tidak ada audio) dan cover dari gambar yang di-reply (atau foto profil bot). Durasi maks. 25 detik. |
+| `!swmusic [judul \| artis]` | **Status Musik** — Membuat status video musik 720×1280 (maks. 25 detik). Simpan audio dulu lewat reply audio/video dengan `!swmusic --sv` (24 jam), lalu reply gambar dengan `!swmusic [judul \| artis]` (cover musik memakai foto profil bot). |
 | `!buss` / `!card` | **Business Greeting Card** — Mengirim kartu sapaan bisnis (`externalAdReply`). Format: `!buss teks \| judul \| body` atau flag `--text`, `--title`, `--body`, `--url`, `--img`. Gambar diambil dari URL flag, gambar dengan caption, gambar yang di-reply, atau foto profil bot. |
 | `!sprem [nomor]` | **Sticker Premium (command)** — Reply stiker dengan `!sprem` untuk mengirim ulang stiker itu dengan flag premium. Kalau diisi nomor, stiker dikirim ke nomor tersebut. Kalau gagal, dikirim ulang sebagai stiker biasa. |
 | `!listbungkam` / `!listmute` | Menampilkan daftar user yang sedang di-mute beserta waktu mute-nya (WIB). |
@@ -67,6 +69,7 @@ Plugin tema ada di `src/features/commands/group-theme.js` dan didaftarkan sebaga
 Panggilan masuk ditangani otomatis melalui subsistem VOIP berbasis WebRTC (`src/features/voip/anti-call.js`, `call-media-stream.js`, `annexb.js`, `media-policy.js`):
 
 - **Satu panggilan bersamaan**: `maxConcurrentCalls: 1`.
+- **Whitelist**: Nomor yang terdaftar di `ANTICALL_WHITELIST` (di `src/features/voip/anti-call.js`, sadar identitas LID & PN) diabaikan sepenuhnya agar bisa berdering dan dijawab normal.
 - **Anti-Spam Throttling**: Panggilan berulang dari nomor yang sama dalam rentang 10 detik otomatis ditolak.
 - **Panggilan Suara**: Diterima -> jeda 1,5 detik -> menyuntikkan audio `assets/anticall.mp3` langsung ke track WebRTC -> panggilan diakhiri setelah audio selesai.
 - **Panggilan Video**: Diterima -> menunggu panggilan aktif (maks. 15 detik) -> jeda 2 detik -> memutar video pre-transcoded. Video di-scale ke 480p, 24 fps, Baseline H.264 Level 3.1, dan audio 16kHz mono Float32 PCM. Cache-nya ada di `assets/.cache/` (`anticall_video_ready.h264`, `anticall_audio_ready.f32le`, `meta.json`), divalidasi dari waktu modifikasi dan ukuran file sumber. Kalau cache gagal dibuat, fallback ke transcode realtime. Saat playback, FFmpeg berjalan dalam mode copy passthrough (`-c:v copy`, `-c:a copy`).
@@ -84,20 +87,22 @@ Panggilan masuk ditangani otomatis melalui subsistem VOIP berbasis WebRTC (`src/
 │   └── .cache/                     # Cache H.264 & PCM pre-transcoded (otomatis dibuat, git-ignored)
 ├── data/                           # Database SQLite (kredensial auth & aplikasi, git-ignored)
 │   ├── auth.db                     # Kredensial auth WhatsApp & session keys
-│   └── database.db                 # Database aplikasi (contacts, messages, muted, dll.)
+│   ├── database.db                 # Database aplikasi (contacts, messages, muted, dll.)
+│   └── rvo-baileys-auth/           # Sesi auth pendamping Baileys (Android 13 untuk RVO)
 ├── src/
 │   ├── app.js                      # Lifecycle aplikasi, koneksi, pairing, reconnect, dan listener event
 │   ├── config.js                   # Validasi variabel lingkungan & konfigurasi store
 │   ├── core/
 │   │   └── plugin-registry.js      # Registry command & reaksi, dedup reaksi
 │   ├── handlers/
-│   │   └── message-router.js       # Router pesan masuk, reaksi, dan perintah teks
+│   │   └── message-router.js       # Router pesan masuk, reaksi, dan perintah teks (termasuk !akses)
 │   ├── features/
 │   │   ├── moderation/             # silent-delete.js, fake-edit.js
 │   │   ├── reactions/              # delete.js, mute.js, fake-text.js, notify.js, sticker.js, sprem.js
-│   │   ├── commands/               # add-ai.js, buss.js, group-theme.js, index.js, list-bungkam.js,
-│   │   │                           # menu.js, prank-call.js, rvo.js, set-pp.js, sprem.js,
-│   │   │                           # sw.js, sw-music.js, sw-spam.js
+│   │   ├── rvo/                    # baileys-listener.js (pendamping Android 13 penangkap view-once)
+│   │   ├── commands/               # add-ai.js, akses.js, buss.js, group-theme.js, help.js, index.js,
+│   │   │                           # list-bungkam.js, menu.js, prank-call.js, rvo.js, set-pp.js,
+│   │   │                           # sprem.js, sticker-audio.js, sw.js, sw-music.js, sw-spam.js
 │   │   └── voip/                   # anti-call.js, call-media-stream.js, annexb.js, media-policy.js
 │   ├── shared/
 │   │   └── utils.js                # Normalisasi JID null-safe, isSelf, unwrapAll, serialisasi pesan
@@ -105,14 +110,19 @@ Panggilan masuk ditangani otomatis melalui subsistem VOIP berbasis WebRTC (`src/
 │       ├── database.js             # Buka SQLite, PRAGMA, dan jalankan migrasi
 │       ├── lru.js                  # Fast in-memory LRU cache
 │       ├── migrations/
-│       │   └── 001_initial.js      # Skema awal database
-│       └── repositories/           # contact-repo.js, message-repo.js, moderation-repo.js, status-repo.js
+│       │   ├── 001_initial.js      # Skema awal database
+│       │   └── 002_public_access.js # Tabel allowed_user_commands untuk !akses
+│       └── repositories/           # access-repo.js, contact-repo.js, message-repo.js,
+│                                   # moderation-repo.js, status-repo.js
 ├── tests/                          # Rangkaian pengujian unit native Node.js
+│   ├── access.test.js
 │   ├── database.test.js
 │   ├── features.test.js
 │   ├── lru-cache.test.js
 │   ├── plugin-registry.test.js
+│   ├── rvo.test.js
 │   ├── setup.js
+│   ├── sticker-audio.test.js
 │   ├── voip-annexb.test.js
 │   ├── voip-anti-call.test.js
 │   ├── voip-call-media-stream.test.js
@@ -127,25 +137,26 @@ Panggilan masuk ditangani otomatis melalui subsistem VOIP berbasis WebRTC (`src/
 
 ### Database (`data/database.db`)
 
-Skema awal ada di `src/storage/migrations/001_initial.js` (tabel STRICT):
+Skema database ada di `src/storage/migrations/001_initial.js` dan `002_public_access.js` (tabel STRICT):
 
-- `messages`: pesan masuk yang disimpan untuk moderasi, retensi 3 hari (dibersihkan tiap jam), plus LRU in-memory 5000 entri.
+- `messages`: pesan masuk yang disimpan untuk moderasi & RVO, retensi 3 hari (dibersihkan tiap jam), plus LRU in-memory 5000 entri.
 - `contacts`: pemetaan LID ↔ No. Telepon (`lid_jid`, `pn_jid`, `push_name`).
 - `muted`: JID peserta yang di-mute.
 - `fake_text`: template teks fake edit (satu baris, `id = 1`).
 - `annotation_sticker`: payload stiker anotasi (satu baris, `id = 1`).
 - `own_statuses`: ID status WhatsApp yang diunggah bot.
+- `allowed_user_commands`: daftar izin perintah per `(scope_jid, user_jid, command)` yang diatur lewat `!akses`.
 
 ### Alur Runtime
 
 1. `main.js` memanggil `startApp()` dari `src/app.js`. Config dan database diinisialisasi.
-2. `WaClient` terhubung dengan plugin VOIP (`maxConcurrentCalls: 1`) dan plugin tema grup.
+2. `WaClient` (`zapo-js`) terhubung dengan plugin VOIP (`maxConcurrentCalls: 1`) dan plugin tema grup, sementara `startRvoBaileysListener` menjalankan pendamping `@whiskeysockets/baileys` (`Browsers.android('13')`) untuk menangkap pesan view-once masuk ke `database.db`.
 3. Setiap pesan dan panggilan masuk memperbarui pasangan identitas LID ↔ No. Telepon di `contacts`.
 4. Router (`message-router.js`):
    - Pesan dari user yang di-mute di grup langsung dihapus senyap.
    - Reaksi dari akun bot sendiri di-dispatch ke handler reaksi.
-   - Perintah teks `!` dari akun bot sendiri di-dispatch ke handler command.
-5. Panggilan masuk ditangani `anti-call.js`: throttling, inject audio, atau stream video pre-transcoded.
+   - Perintah teks `!` (di-unwrap via `unwrapAll`) dari akun bot sendiri, atau dari user/chat lain yang diizinkan di `repos.access` (selama bukan `ownerOnly`), di-dispatch ke handler command.
+5. Panggilan masuk ditangani `anti-call.js`: pengecekan whitelist, throttling, inject audio, atau stream video pre-transcoded.
 
 ### `patch.js` — Postinstall Patcher
 

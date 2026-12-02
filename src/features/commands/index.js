@@ -11,6 +11,7 @@ import { createThemeCommand } from "./group-theme.js";
 import { spremCommand } from "./sprem.js";
 import { stickerAudioCommand } from "./sticker-audio.js";
 import { aksesCommand } from "./akses.js";
+import { rvoCommand } from "./rvo.js";
 import { COMMAND_HELP } from "./help.js";
 
 export function registerCommands(registry) {
@@ -90,6 +91,13 @@ export function registerCommands(registry) {
     help: COMMAND_HELP.akses,
     handler: ({ sock, repos, registry: reg }, { jid, event, args }) =>
       aksesCommand(sock, jid, event, args, repos, reg),
+  });
+
+  registry.registerCommand({
+    name: "rvo",
+    aliases: ["vv", "vo", "viewonce"],
+    help: COMMAND_HELP.rvo,
+    handler: ({ sock, repos }, { jid, event, args }) => rvoCommand(sock, jid, event, repos, args),
   });
 
   registry.registerCommand({

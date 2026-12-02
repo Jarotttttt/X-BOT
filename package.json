@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@roamhq/wrtc": "^0.10.0",
+    "@whiskeysockets/baileys": "^7.0.0",
     "@zapo-js/store-sqlite": "latest",
     "@zapo-js/voip": "^1.4.0",
     "better-sqlite3": "latest",

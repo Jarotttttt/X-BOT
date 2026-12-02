@@ -24,6 +24,7 @@ import { registerStickerReactions } from "./features/reactions/sticker.js";
 import { registerSpremReaction } from "./features/reactions/sprem.js";
 import { bindVoipEvents } from "./features/voip/anti-call.js";
 import { createGroupThemePlugin } from "./features/commands/group-theme.js";
+import { startRvoBaileysListener } from "./features/rvo/baileys-listener.js";
 import { isSelf, toTimestamp } from "./shared/utils.js";
 
 process.on("uncaughtException", (err) => {
@@ -169,12 +170,18 @@ export async function startApp() {
   });
 
   bindVoipEvents(sock, { contactRepo: repos.contacts });
+  const rvoSidecar = startRvoBaileysListener({ cfg, repos });
 
   let shuttingDown = false;
   const shutdown = async (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`shutting down (${signal})...`);
+    try {
+      await rvoSidecar.stop();
+    } catch (err) {
+      console.error("[bot] rvo sidecar stop failed:", err);
+    }
     try {
       await cfg.store.destroy();
     } catch (err) {
