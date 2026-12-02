@@ -35,7 +35,7 @@ export async function silentDelete(sock, key) {
       jid,
       {
         protocolMessage: {
-          key: { jid, fromMe: true, id: tempId },
+          key: { remoteJid: jid, fromMe: true, id: tempId },
           type: 14,
           editedMessage: {
             extendedTextMessage: {
@@ -56,38 +56,67 @@ export async function silentDelete(sock, key) {
     await delay(500);
 
     const creds = sock.getCredentials?.();
-    const meParticipant = creds?.meLid
-      ? toUserJid(creds.meLid)
-      : creds?.meJid
-        ? toUserJid(creds.meJid)
-        : undefined;
+    const addrMode = temp?.ack?.addressingMode;
+    const meParticipant =
+      addrMode === "pn"
+        ? creds?.meJid
+          ? toUserJid(creds.meJid)
+          : undefined
+        : creds?.meLid
+          ? toUserJid(creds.meLid)
+          : creds?.meJid
+            ? toUserJid(creds.meJid)
+            : undefined;
+
+    const targetTemp = {
+      remoteJid: jid,
+      id: tempId,
+      fromMe: true,
+      ...(meParticipant ? { participant: meParticipant } : {}),
+    };
+    const targetEdit = {
+      remoteJid: jid,
+      id: tempId2,
+      fromMe: true,
+      ...(meParticipant ? { participant: meParticipant } : {}),
+    };
+
+    const groupStatusMetaNodes = [
+      { tag: "meta", attrs: { is_group_status: "true", origin: "group_status" } },
+    ];
 
     const results = await Promise.allSettled([
+      sock.message.send(
+        jid,
+        {
+          type: "revoke",
+          target: targetTemp,
+        },
+        { customNodes: groupStatusMetaNodes },
+      ),
+      sock.message.send(
+        jid,
+        {
+          groupStatusMessageV2: {
+            message: {
+              protocolMessage: {
+                type: 0,
+                key: targetTemp,
+              },
+            },
+          },
+        },
+        { customNodes: groupStatusMetaNodes },
+      ),
       sock.message.send(jid, {
         type: "revoke",
-        target: {
-          remoteJid: jid,
-          id: tempId,
-          fromMe: true,
-          ...(meParticipant ? { participant: meParticipant } : {}),
-        },
-      }),
-      sock.message.send(jid, {
-        type: "revoke",
-        target: {
-          remoteJid: jid,
-          id: tempId2,
-          fromMe: true,
-          ...(meParticipant ? { participant: meParticipant } : {}),
-        },
+        target: targetEdit,
       }),
     ]);
 
     for (const [idx, res] of results.entries()) {
       if (res.status === "rejected") {
         console.error(`[dmsg] revoke #${idx + 1} failed:`, res.reason?.message || res.reason);
-      } else {
-        console.log(`[dmsg] revoke #${idx + 1} ok:`, res.value?.id || "sent");
       }
     }
   } catch (e) {

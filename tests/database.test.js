@@ -9,7 +9,7 @@ import { createStatusRepo } from "../src/storage/repositories/status-repo.js";
 test("createDatabase runs initial migration and sets user_version = 1", () => {
   const db = createDatabase(":memory:");
   const version = db.pragma("user_version", { simple: true });
-  assert.equal(version, 1);
+  assert.equal(version, 2);
   db.close();
 });
 

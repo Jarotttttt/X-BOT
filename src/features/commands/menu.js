@@ -31,7 +31,6 @@ export async function menuCommand(sock, jid, args = []) {
 • !setprank
 • !addai
 • !setpp
-• !rvo
 • !sprem
 • !tema
 

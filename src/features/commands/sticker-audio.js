@@ -21,6 +21,8 @@ import { existsSync } from 'node:fs'
 import { readFile, writeFile, unlink, mkdir, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
+import sharp from 'sharp'
+import { toUserJid } from '../../shared/utils.js'
 const PREFIX = '!'
 
 const execFileAsync = promisify(execFile)
@@ -30,8 +32,15 @@ const TMP = path.join(os.tmpdir(), 'wa-audiosticker')
 const ASSETS_DIR = path.join(process.cwd(), 'assets')
 const AUDIO_TTL_MS = 24 * 60 * 60 * 1000
 
-export function getSavedAudioPath(event, jid) {
-  const sender = event.key?.participant || event.key?.remoteJid || jid
+export function getSavedAudioPath(event, jid, client = null) {
+  let sender = event?.key?.participant
+  if (!sender && event?.key?.fromMe && client?.getCredentials) {
+    const creds = client.getCredentials()
+    sender = creds?.meLid ? toUserJid(creds.meLid) : creds?.meJid ? toUserJid(creds.meJid) : null
+  }
+  if (!sender) {
+    sender = event?.key?.remoteJid || jid
+  }
   const safeKey = String(sender).replace(/[^a-zA-Z0-9_-]/g, '_')
   return path.join(ASSETS_DIR, `sa_audio_${safeKey}.ogg`)
 }
@@ -58,11 +67,34 @@ export async function cleanupExpiredAudios() {
 }
 
 function pickAudio(msg) {
-  return msg?.audioMessage || null
+  const m = unwrap(msg)
+  return m?.audioMessage || m?.stickerMessage?.audioMessage || null
 }
 
 export function pickImage(msg) {
-  return msg?.imageMessage || msg?.stickerMessage || null
+  return unwrap(msg)?.imageMessage || null
+}
+
+export function pickSticker(msg) {
+  return unwrap(msg)?.stickerMessage || null
+}
+
+export async function stickerToWebp(stickerBuf, flags = {}) {
+  const needsTransform = Boolean(flags.static || flags.mirror || flags.crop || flags.q)
+  if (!needsTransform && stickerBuf.length <= WEBP_HARD_MAX) {
+    return stickerBuf
+  }
+
+  let pipeline = sharp(stickerBuf, { animated: !flags.static })
+  if (flags.mirror) {
+    pipeline = pipeline.flop()
+  }
+  if (flags.crop) {
+    pipeline = pipeline.resize(512, 512, { fit: 'cover' })
+  }
+  return pipeline
+    .webp({ quality: flags.q || 80 })
+    .toBuffer()
 }
 
 export async function imageToWebp(imgPath, flags) {
@@ -169,15 +201,13 @@ export async function rm(...files) {
 }
 
 function getQuotedMessage(event) {
-  const msg = event?.message || {}
+  const msg = unwrap(event?.message)
   return (
     msg.extendedTextMessage?.contextInfo?.quotedMessage ||
     msg.imageMessage?.contextInfo?.quotedMessage ||
     msg.videoMessage?.contextInfo?.quotedMessage ||
     msg.stickerMessage?.contextInfo?.quotedMessage ||
     msg.audioMessage?.contextInfo?.quotedMessage ||
-    msg.ephemeralMessage?.message?.extendedTextMessage?.contextInfo
-      ?.quotedMessage ||
     null
   )
 }
@@ -604,11 +634,12 @@ export async function stickerAudioCommand(sock, jid, event, args = []) {
 
     try {
       await cleanupExpiredAudios()
-      const savedAudioPath = getSavedAudioPath(event, jid)
+      const savedAudioPath = getSavedAudioPath(event, jid, client)
       const quoted = getQuotedMessage(event)
       const self = event?.message || {}
       const video = pickVideo(quoted) || pickVideo(self)
       const audio = pickAudio(quoted) || pickAudio(self)
+      const sticker = pickSticker(quoted) || pickSticker(self)
       const image = pickImage(quoted) || pickImage(self)
 
       if (isSave) {
@@ -617,7 +648,9 @@ export async function stickerAudioCommand(sock, jid, event, args = []) {
         }
         await ensureTmp()
         const srcPath = tmp(video ? 'mp4' : 'ogg')
-        const msgObj = (video ? (pickVideo(quoted) ? quoted : self) : (pickAudio(quoted) ? quoted : self))
+        const msgObj = video
+          ? (pickVideo(quoted) ? quoted : self)
+          : { audioMessage: audio }
         await downloadToFile(client, event, msgObj, srcPath)
         const oggBuf = await videoToMonoOpus(srcPath, flags)
         await rm(srcPath)
@@ -626,7 +659,7 @@ export async function stickerAudioCommand(sock, jid, event, args = []) {
         return ctx.reply('✅ Audio berhasil disimpan (berlaku 24 jam).')
       }
 
-      if (!video && !image) {
+      if (!video && !image && !sticker) {
         return ctx.reply(
           `Reply *video* atau *gambar/stiker* + *${PREFIX}sa* [flags]\n` +
             `Simpan audio: reply audio/video + *${PREFIX}sa --save*\n` +
@@ -642,6 +675,7 @@ export async function stickerAudioCommand(sock, jid, event, args = []) {
       let webpBuf
       let oggBuf
       let audioDur = maxDur
+      let isAnimatedOutput = !flags.static
 
       if (video) {
         const vidPath = tmp('mp4')
@@ -653,21 +687,37 @@ export async function stickerAudioCommand(sock, jid, event, args = []) {
         ])
         await rm(vidPath)
         audioDur = Math.min(video.seconds || maxDur, maxDur)
+      } else if (sticker) {
+        if (!existsSync(savedAudioPath)) {
+          return ctx.reply(`❌ Belum ada audio tersimpan. Reply audio/video dengan *${PREFIX}sa --save* dulu.`)
+        }
+        const msgObj = unwrap(pickSticker(quoted) ? quoted : self)
+        const [rawStickerBuf, savedOgg] = await Promise.all([
+          client.message.downloadBytes(msgObj).then((b) => Buffer.from(b)),
+          readFile(savedAudioPath)
+        ])
+        webpBuf = await stickerToWebp(rawStickerBuf, flags)
+        oggBuf = savedOgg
+        isAnimatedOutput = flags.static ? false : Boolean(sticker.isAnimated)
       } else {
         if (!existsSync(savedAudioPath)) {
           return ctx.reply(`❌ Belum ada audio tersimpan. Reply audio/video dengan *${PREFIX}sa --save* dulu.`)
         }
         const imgPath = tmp('img')
-        const msgObj = pickImage(quoted) ? quoted : self
+        const msgObj = unwrap(pickImage(quoted) ? quoted : self)
         await downloadToFile(client, event, msgObj, imgPath)
         ;[webpBuf, oggBuf] = await Promise.all([
           imageToWebp(imgPath, flags),
           readFile(savedAudioPath)
         ])
         await rm(imgPath)
+        isAnimatedOutput = false
       }
 
-      const stickerMessage = await uploadSticker(client, webpBuf)
+      const stickerMessage = await uploadSticker(client, webpBuf, {
+        isAnimated: isAnimatedOutput,
+        isLottie: sticker ? Boolean(sticker.isLottie) : false
+      })
       const audioMessage = await uploadAudioMono(client, oggBuf, audioDur)
 
       // --prem : mark premium-like sticker (sprem style)
@@ -675,7 +725,7 @@ export async function stickerAudioCommand(sock, jid, event, args = []) {
         stickerMessage.isAvatar = true
         stickerMessage.isAiSticker = false
         stickerMessage.premium = 1
-        stickerMessage.isAnimated = !flags.static
+        stickerMessage.isAnimated = isAnimatedOutput
       }
       if (flags.static) {
         stickerMessage.isAnimated = false

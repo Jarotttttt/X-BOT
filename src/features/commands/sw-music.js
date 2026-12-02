@@ -10,7 +10,37 @@ import { delay, toUserJid } from "zapo-js";
 import { unwrapAll } from "../../shared/utils.js";
 
 const execFileAsync = promisify(execFile);
-const DEFAULT_AUDIO_PATH = path.resolve(import.meta.dirname, "../../../assets/anticall.mp3");
+const ASSETS_DIR = path.resolve(import.meta.dirname, "../../../assets");
+const AUDIO_TTL_MS = 24 * 60 * 60 * 1000;
+
+function getSavedAudioPaths(event, jid) {
+  const sender = event.key?.participant || event.key?.remoteJid || jid;
+  const safeKey = String(sender).replace(/[^a-zA-Z0-9_-]/g, "_");
+  return {
+    audioPath: path.join(ASSETS_DIR, `swmusic_audio_${safeKey}.bin`),
+    metaPath: path.join(ASSETS_DIR, `swmusic_audio_${safeKey}.json`),
+  };
+}
+
+async function cleanupExpiredSavedAudios() {
+  try {
+    const files = await fs.readdir(ASSETS_DIR).catch(() => []);
+    const now = Date.now();
+    await Promise.all(
+      files
+        .filter((f) => f.startsWith("swmusic_audio_"))
+        .map(async (f) => {
+          const fullPath = path.join(ASSETS_DIR, f);
+          const info = await fs.stat(fullPath).catch(() => null);
+          if (info && now - info.mtimeMs > AUDIO_TTL_MS) {
+            await fs.unlink(fullPath).catch(() => {});
+          }
+        }),
+    );
+  } catch {
+    // ignore
+  }
+}
 
 function findTag(node, tag) {
   if (!node || typeof node !== "object") return null;
@@ -120,33 +150,91 @@ export async function swMusicCommand(sock, jid, event, args, repos) {
     return reply("❌ Daftar kontak penerima kosong.");
   }
 
-  const rawArgs = args.join(" ").trim();
+  const tokens = args.map((t) => String(t).trim()).filter(Boolean);
+  const isSave = tokens.some((t) => {
+    const low = t.toLowerCase();
+    return low === "--sv" || low === "--save";
+  });
+  const cleanArgs = tokens.filter((t) => {
+    const low = t.toLowerCase();
+    return low !== "--sv" && low !== "--save";
+  });
+
+  const rawArgs = cleanArgs.join(" ").trim();
   const [titlePart, artistPart] = rawArgs.split("|").map((s) => s.trim());
   const title = titlePart || "Music Status";
   const artist = artistPart || "X-BOT";
 
   const unwrappedEvent = unwrapAll(event.message);
-  const quoted = unwrappedEvent?.extendedTextMessage?.contextInfo?.quotedMessage;
+  const quoted =
+    unwrappedEvent?.extendedTextMessage?.contextInfo?.quotedMessage ||
+    unwrappedEvent?.imageMessage?.contextInfo?.quotedMessage;
   const unwrappedQuoted = unwrapAll(quoted);
 
-  let audioBuffer = null;
-  let coverBuffer = null;
-  let seconds = 15;
-
   try {
-    if (unwrappedQuoted?.audioMessage) {
-      audioBuffer = Buffer.from(await sock.message.downloadBytes(unwrappedQuoted));
-      seconds = Math.min(25, Math.max(1, Number(unwrappedQuoted.audioMessage.seconds) || 15));
-    } else if (unwrappedQuoted?.imageMessage) {
-      coverBuffer = Buffer.from(await sock.message.downloadBytes(unwrappedQuoted));
+    await cleanupExpiredSavedAudios();
+    const { audioPath: savedAudioPath, metaPath: savedMetaPath } = getSavedAudioPaths(event, jid);
+
+    if (isSave) {
+      const audioSource = unwrappedQuoted?.audioMessage
+        ? unwrappedQuoted
+        : unwrappedQuoted?.videoMessage
+          ? unwrappedQuoted
+          : unwrappedEvent?.audioMessage
+            ? unwrappedEvent
+            : unwrappedEvent?.videoMessage
+              ? unwrappedEvent
+              : null;
+
+      if (!audioSource) {
+        return reply("❌ Reply *audio* atau *video* dengan `!swmusic --sv` untuk menyimpan audio.");
+      }
+
+      const dlBuf = Buffer.from(await sock.message.downloadBytes(audioSource));
+      const mediaNode = audioSource.audioMessage || audioSource.videoMessage;
+      const savedSeconds = Math.min(25, Math.max(1, Number(mediaNode?.seconds) || 15));
+
+      await fs.mkdir(ASSETS_DIR, { recursive: true });
+      await fs.writeFile(savedAudioPath, dlBuf);
+      await fs.writeFile(savedMetaPath, JSON.stringify({ seconds: savedSeconds }));
+      return reply(
+        `✅ Audio *swmusic* berhasil disimpan (${savedSeconds}s, berlaku 24 jam).\n` +
+          `Sekarang jalankan \`!swmusic [Judul | Artis]\` (opsional: reply *gambar* sebagai cover, default foto profil bot).`,
+      );
     }
 
-    if (!audioBuffer) {
-      audioBuffer = await fs.readFile(DEFAULT_AUDIO_PATH);
+    const imageSource = unwrappedQuoted?.imageMessage
+      ? unwrappedQuoted
+      : unwrappedEvent?.imageMessage
+        ? unwrappedEvent
+        : null;
+
+    if (!imageSource) {
+      return reply(
+        "❌ Reply *gambar* dengan `!swmusic [Judul | Artis]` untuk gambar status.\n" +
+          "Simpan audio terlebih dahulu dengan reply audio/video + `!swmusic --sv`.",
+      );
     }
-    if (!coverBuffer) {
-      coverBuffer = await getFallbackCover(sock);
+
+    const savedExists = await fs
+      .access(savedAudioPath)
+      .then(() => true)
+      .catch(() => false);
+    if (!savedExists) {
+      return reply(
+        "❌ Belum ada audio tersimpan.\n" +
+          "Reply *audio* atau *video* dengan `!swmusic --sv` dulu.",
+      );
     }
+
+    const [coverBuffer, artworkBuffer, audioBuffer, metaRaw] = await Promise.all([
+      sock.message.downloadBytes(imageSource).then((b) => Buffer.from(b)),
+      getFallbackCover(sock),
+      fs.readFile(savedAudioPath),
+      fs.readFile(savedMetaPath, "utf8").catch(() => "{}"),
+    ]);
+    const meta = JSON.parse(metaRaw || "{}");
+    const seconds = Math.min(25, Math.max(1, Number(meta.seconds) || 15));
 
     await reply(`⏳ *Membuat Status Musik...*\n• Lagu: *${title}* — _${artist}_\n• Durasi: *${seconds}s*`);
 
@@ -204,7 +292,7 @@ export async function swMusicCommand(sock, jid, event, args, repos) {
     }
 
     const [art, uploadedVideo] = await Promise.all([
-      uploadMusicArtwork(sock, coverBuffer),
+      uploadMusicArtwork(sock, artworkBuffer),
       sock.message.upload(videoBuffer, { type: "video", mimetype: "video/mp4" }),
     ]);
 

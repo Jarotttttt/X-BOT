@@ -45,6 +45,19 @@ export const COMMAND_HELP = {
     "• `--dur N` — potong durasi detik (maks 25)\n" +
     "• `--q N` — kualitas WebP (1–100)",
 
+  akses:
+    "🔐 *!akses* (alias: `!allow`, `!izin`)\n\n" +
+    "Mengatur perintah mana saja yang boleh dipakai oleh orang lain.\n\n" +
+    "Di PM (langsung pilih fiturnya):\n" +
+    "• `!akses` — lihat fitur yang diizinkan di PM ini\n" +
+    "• `!akses add sa sprem menu` — izinkan fitur di PM ini\n" +
+    "• `!akses del sa` / `!akses clear`\n\n" +
+    "Di Grup (tag orang atau tulis nomor):\n" +
+    "• `!akses add @user sa sprem`\n" +
+    "• `!akses add 628xxx sa sprem`\n" +
+    "• `!akses del @user sa` / `!akses clear [@user]`\n\n" +
+    "Hanya bisa dijalankan oleh akun bot.",
+
   sw:
     "📱 *!sw*\n\n" +
     "Upload status WhatsApp.\n\n" +
@@ -80,10 +93,9 @@ export const COMMAND_HELP = {
     "🎵 *!swmusic*\n\n" +
     "Membuat status video musik 720×1280.\n\n" +
     "Cara pakai:\n" +
-    "• `!swmusic` — pakai audio `assets/anticall.mp3` dan foto profil bot sebagai cover.\n" +
-    "• `!swmusic Judul Lagu | Nama Artis`\n" +
-    "• Reply audio dengan `!swmusic [judul | artis]` — pakai audio itu sebagai lagu.\n" +
-    "• Reply gambar dengan `!swmusic` — pakai gambar itu sebagai cover.\n\n" +
+    "• Reply audio/video dengan `!swmusic --sv` untuk menyimpan audio (24 jam).\n" +
+    "• `!swmusic [Judul Lagu | Nama Artis]` — pakai audio tersimpan & foto profil bot sebagai cover.\n" +
+    "• Reply gambar dengan `!swmusic [Judul Lagu | Nama Artis]` — pakai gambar itu sebagai cover.\n\n" +
     "Alias: `!music`, `!swmusik`. Durasi maks. 25 detik.",
 
   buss:

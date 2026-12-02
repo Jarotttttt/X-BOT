@@ -1,4 +1,4 @@
-import { delay } from "zapo-js";
+import { delay, toUserJid } from "zapo-js";
 
 const FAKE_EDIT_TYPE = 14;
 const activeEdits = new Set();
@@ -40,16 +40,63 @@ export async function fakeEdit(sock, options) {
     const tempId2 = edit?.id;
     if (!tempId2) return;
 
-    await delay(100);
+    await delay(500);
+
+    const creds = sock.getCredentials?.();
+    const addrMode = temp?.ack?.addressingMode;
+    const meParticipant =
+      addrMode === "pn"
+        ? creds?.meJid
+          ? toUserJid(creds.meJid)
+          : undefined
+        : creds?.meLid
+          ? toUserJid(creds.meLid)
+          : creds?.meJid
+            ? toUserJid(creds.meJid)
+            : undefined;
+
+    const targetTemp = {
+      remoteJid: jid,
+      id: tempId,
+      fromMe: true,
+      ...(meParticipant ? { participant: meParticipant } : {}),
+    };
+    const targetEdit = {
+      remoteJid: jid,
+      id: tempId2,
+      fromMe: true,
+      ...(meParticipant ? { participant: meParticipant } : {}),
+    };
+    const groupStatusMetaNodes = [
+      { tag: "meta", attrs: { is_group_status: "true", origin: "group_status" } },
+    ];
 
     await Promise.allSettled([
+      sock.message.send(
+        jid,
+        {
+          type: "revoke",
+          target: targetTemp,
+        },
+        { customNodes: groupStatusMetaNodes },
+      ),
+      sock.message.send(
+        jid,
+        {
+          groupStatusMessageV2: {
+            message: {
+              protocolMessage: {
+                type: 0,
+                key: targetTemp,
+              },
+            },
+          },
+        },
+        { customNodes: groupStatusMetaNodes },
+      ),
       sock.message.send(jid, {
         type: "revoke",
-        target: { remoteJid: jid, id: tempId, fromMe: true },
-      }),
-      sock.message.send(jid, {
-        type: "revoke",
-        target: { remoteJid: jid, id: tempId2, fromMe: true },
+        target: targetEdit,
       }),
     ]);
   } catch (err) {

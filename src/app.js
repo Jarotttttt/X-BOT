@@ -13,6 +13,7 @@ import { createMessageRepo } from "./storage/repositories/message-repo.js";
 import { createContactRepo } from "./storage/repositories/contact-repo.js";
 import { createModerationRepo } from "./storage/repositories/moderation-repo.js";
 import { createStatusRepo } from "./storage/repositories/status-repo.js";
+import { createAccessRepo } from "./storage/repositories/access-repo.js";
 import { createMessageRouter } from "./handlers/message-router.js";
 import { registerCommands } from "./features/commands/index.js";
 import { registerDeleteReaction } from "./features/reactions/delete.js";
@@ -47,6 +48,7 @@ export async function startApp() {
     contacts: createContactRepo(db),
     moderation: createModerationRepo(db),
     statuses: createStatusRepo(db),
+    access: createAccessRepo(db),
   };
 
   const registry = createPluginRegistry();

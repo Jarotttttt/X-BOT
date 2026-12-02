@@ -71,6 +71,7 @@ export function createPluginRegistry() {
       const entry = {
         name: def.name.toLowerCase(),
         groupOnly: Boolean(def.groupOnly),
+        ownerOnly: Boolean(def.ownerOnly),
         help: def.help || null,
         handler: def.handler,
       };
@@ -133,6 +134,16 @@ export function createPluginRegistry() {
 
     getRegisteredCommands() {
       return [...new Set(commands.values())].map((c) => c.name);
+    },
+
+    resolveCommandName(name) {
+      const entry = commands.get(String(name || "").toLowerCase());
+      return entry ? entry.name : null;
+    },
+
+    isOwnerOnlyCommand(name) {
+      const entry = commands.get(String(name || "").toLowerCase());
+      return Boolean(entry?.ownerOnly);
     },
   };
 }

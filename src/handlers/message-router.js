@@ -1,4 +1,4 @@
-import { isSelf } from "../shared/utils.js";
+import { isSelf, toUserJid, unwrapAll } from "../shared/utils.js";
 import { silentDelete } from "../features/moderation/silent-delete.js";
 import { isKeyMuted } from "../features/reactions/mute.js";
 
@@ -12,11 +12,12 @@ function parseCommand(text) {
 }
 
 function extractCommandText(message) {
+  const msg = unwrapAll(message);
   return (
-    message?.conversation ||
-    message?.extendedTextMessage?.text ||
-    message?.imageMessage?.caption ||
-    message?.videoMessage?.caption ||
+    msg?.conversation ||
+    msg?.extendedTextMessage?.text ||
+    msg?.imageMessage?.caption ||
+    msg?.videoMessage?.caption ||
     ""
   );
 }
@@ -43,11 +44,23 @@ export function createMessageRouter({ registry, repos, cfg }) {
         );
       }
 
-      if (self) {
-        const parsed = parseCommand(extractCommandText(event.message));
-        if (parsed) {
+      const parsed = parseCommand(extractCommandText(event.message));
+      if (parsed) {
+        const canonical = registry.resolveCommandName?.(parsed.command) ?? parsed.command;
+        let allowedForPublic = false;
+        if (!self && !registry.isOwnerOnlyCommand?.(parsed.command) && repos?.access?.isAllowed) {
+          const scopeJid = toUserJid(jid) || jid;
+          const senderJid = toUserJid(key.participant || key.remoteJid) || key.participant || key.remoteJid;
+          const contact = repos?.contacts?.resolve?.(senderJid);
+          const candidates = [
+            ...new Set([senderJid, contact?.lidJid, contact?.pnJid].filter(Boolean)),
+          ];
+          allowedForPublic = repos.access.isAllowed(scopeJid, candidates, canonical);
+        }
+
+        if (self || allowedForPublic) {
           await registry.dispatchCommand(
-            { sock, repos, cfg },
+            { sock, repos, cfg, registry },
             { ...parsed, jid, event },
           );
         }

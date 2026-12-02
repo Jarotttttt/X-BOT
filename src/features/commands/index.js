@@ -10,6 +10,7 @@ import { swMusicCommand } from "./sw-music.js";
 import { createThemeCommand } from "./group-theme.js";
 import { spremCommand } from "./sprem.js";
 import { stickerAudioCommand } from "./sticker-audio.js";
+import { aksesCommand } from "./akses.js";
 import { COMMAND_HELP } from "./help.js";
 
 export function registerCommands(registry) {
@@ -80,6 +81,15 @@ export function registerCommands(registry) {
     aliases: ["stickeraudio"],
     help: COMMAND_HELP.sa,
     handler: ({ sock }, { jid, event, args }) => stickerAudioCommand(sock, jid, event, args),
+  });
+
+  registry.registerCommand({
+    name: "akses",
+    aliases: ["allow", "izin"],
+    ownerOnly: true,
+    help: COMMAND_HELP.akses,
+    handler: ({ sock, repos, registry: reg }, { jid, event, args }) =>
+      aksesCommand(sock, jid, event, args, repos, reg),
   });
 
   registry.registerCommand({

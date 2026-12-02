@@ -3,8 +3,9 @@ import path from "node:path";
 import { mkdirSync } from "node:fs";
 
 import * as m001 from "./migrations/001_initial.js";
+import * as m002 from "./migrations/002_public_access.js";
 
-const MIGRATIONS = [m001];
+const MIGRATIONS = [m001, m002];
 
 /**
  * Open SQLite database, apply PRAGMAs, and run pending PRAGMA user_version migrations.

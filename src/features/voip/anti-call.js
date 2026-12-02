@@ -7,9 +7,28 @@ import { shouldLoadIncomingCallAudio } from "./media-policy.js";
 const audioFile = path.resolve(import.meta.dirname, "../../../assets/anticall.mp3");
 const videoFile = path.resolve(import.meta.dirname, "../../../assets/anticall_video.mp4");
 const videoCalls = new Set();
+const whitelistedCalls = new Set();
 
+export const ANTICALL_WHITELIST = new Set(["6283189269403"]);
 export const CALL_COOLDOWN_MS = 10_000;
 export const callerCooldowns = new Map();
+
+export function isCallerWhitelisted(call, contactRepo) {
+  const candidates = new Set();
+  for (const jid of [call?.peerJid, call?.peerJidAlt]) {
+    if (!jid) continue;
+    candidates.add(jid);
+    const contact = contactRepo?.resolve?.(jid);
+    if (contact?.pnJid) candidates.add(contact.pnJid);
+  }
+  for (const jid of candidates) {
+    const digits = String(jid).split("@")[0].split(":")[0].replace(/\D/g, "");
+    if (digits && ANTICALL_WHITELIST.has(digits)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export function isCallerRateLimited(peerJid, now = Date.now()) {
   if (!peerJid) return false;
@@ -63,6 +82,12 @@ export function bindVoipEvents(sock, { contactRepo } = {}) {
         call.isGroupCall ? `(grup: ${call.groupJid || "multi-peer"})` : "(1:1)",
       );
 
+      if (isCallerWhitelisted(call, contactRepo)) {
+        whitelistedCalls.add(call.callId);
+        console.log(`[anticall] whitelist: mengabaikan panggilan dari ${callerLabel}`);
+        return;
+      }
+
       if (isCallerRateLimited(call.peerJid)) {
         console.warn(`[anticall] cooldown aktif: menolak spam panggilan dari ${callerLabel}`);
         if (sock.voip) {
@@ -103,6 +128,7 @@ export function bindVoipEvents(sock, { contactRepo } = {}) {
   });
 
   sock.on("voip_call_peer_video_state", async ({ call, change }) => {
+    if (whitelistedCalls.has(call.callId)) return;
     if (change.state !== WA_VIDEO_STATE.UpgradeRequestV2 || !sock.voip) return;
     try {
       videoCalls.add(call.callId);
@@ -124,11 +150,12 @@ export function bindVoipEvents(sock, { contactRepo } = {}) {
     );
     stopCallMedia(call.callId);
     videoCalls.delete(call.callId);
+    whitelistedCalls.delete(call.callId);
   });
 
   sock.on("voip_call_outbound_audio_finished", async (call) => {
     try {
-      if (videoCalls.has(call.callId)) return;
+      if (whitelistedCalls.has(call.callId) || videoCalls.has(call.callId)) return;
       console.log("[anticall] audio selesai, mengakhiri panggilan:", call.callId);
       if (sock.voip) {
         await sock.voip.endCall(call.callId);
