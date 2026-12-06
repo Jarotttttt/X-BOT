@@ -5,6 +5,7 @@ import { clearTimeout } from "node:timers";
 import { createPinoLogger, WaClient } from "zapo-js";
 import { voipPlugin } from "@zapo-js/voip";
 import { WebSocket } from "ws";
+import qrcode from "qrcode-terminal";
 
 import { loadConfig } from "./config.js";
 import { createPluginRegistry } from "./core/plugin-registry.js";
@@ -81,24 +82,13 @@ export async function startApp() {
     logger,
   );
 
-  let pairingRequested = false;
   let reconnectTimer = null;
   let reconnectAttempt = 0;
 
-  async function requestPairingCode() {
-    try {
-      const code = await sock.auth.requestPairingCode(cfg.botNumber);
-      console.log(`pairing code: ${code.match(/.{1,4}/g).join("-")}`);
-    } catch (err) {
-      pairingRequested = false;
-      console.error("[bot] pairing failed:", err);
-    }
-  }
-
-  sock.on("auth_qr", () => {
-    if (pairingRequested) return;
-    pairingRequested = true;
-    void requestPairingCode();
+  sock.on("auth_qr", ({ qr }) => {
+    if (!qr) return;
+    console.log("[bot] Scan QR Code berikut di WhatsApp -> Perangkat Tertaut:");
+    qrcode.generate(qr, { small: true });
   });
 
   sock.on("auth_paired", ({ credentials }) => {
