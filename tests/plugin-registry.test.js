@@ -47,7 +47,7 @@ test("pluginRegistry enforces groupOnly on commands", async () => {
 test("pluginRegistry intercepts --help and does not run the handler", async () => {
   const registry = createPluginRegistry();
   let called = false;
-  let sent = null;
+  let sent;
   const mockSock = {
     message: {
       send: async (jid, payload) => {
@@ -90,7 +90,7 @@ test("pluginRegistry intercepts --help and does not run the handler", async () =
 test("pluginRegistry shows help for groupOnly commands even in DM", async () => {
   const registry = createPluginRegistry();
   let called = false;
-  let sent = null;
+  let sent;
   const mockSock = {
     message: {
       send: async (jid, payload) => {
